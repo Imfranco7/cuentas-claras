@@ -573,6 +573,21 @@ grant execute on function public.bandeja_borrar(text, uuid[]) to anon;`;
 const IB = () => S.settings.inbox || {};
 const inboxOn = () => !!(IB().url && IB().key && IB().token);
 const inboxRpc = fn => IB().url.replace(/\/+$/, '') + '/rest/v1/rpc/' + fn;
+const atajoUrl = (extra = '') => IB().url.replace(/\/+$/, '') + '/functions/v1/atajo?t=' + encodeURIComponent(IB().token) + extra;
+// Código de conexión: CC1:<base64url de {u,k,t}>
+function parseConnCode(code) {
+  try {
+    const raw = String(code || '').trim().replace(/^CC1:/i, '').replace(/-/g, '+').replace(/_/g, '/');
+    const j = JSON.parse(decodeURIComponent(escape(atob(raw + '==='.slice((raw.length + 3) % 4)))));
+    if (/^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(j.u) && j.k && j.t && j.t.length >= 16) return { url: j.u, key: j.k, token: j.t };
+  } catch { }
+  return null;
+}
+const shortcutLists = () => ({
+  gastos: sortedCats('expense').map(c => c.name).join('\n'),
+  ingresos: sortedCats('income').map(c => c.name).join('\n'),
+  cuentas: activeAccounts().filter(a => curOf(a) === 'COP').map(a => a.name).join('\n'),
+});
 function inboxHeaders() {
   const h = { apikey: IB().key, 'Content-Type': 'application/json' };
   if (IB().key.startsWith('eyJ')) h.Authorization = 'Bearer ' + IB().key; // clave anon antigua (JWT)
@@ -594,7 +609,8 @@ function inboxToTx(row, id) {
   const cats = S.categories.filter(c => c.kind === type && !c.archived);
   const cat = findByName(cats, row.categoria) || cats.find(c => c.id === (type === 'income' ? 'c_otrosing' : 'c_otros')) || cats[cats.length - 1];
   const accs = activeAccounts().filter(a => curOf(a) === 'COP' && (type === 'expense' || a.type !== 'credit'));
-  const acc = findByName(accs, row.cuenta) || accBy(defaultAccount(type === 'income'));
+  const pref = accBy(S.settings.inboxAcc);
+  const acc = findByName(accs, row.cuenta) || (pref && accs.includes(pref) ? pref : null) || accBy(defaultAccount(type === 'income'));
   const created = Date.parse(row.creado) || Date.now();
   return { id, type, amount, accountId: acc?.id, categoryId: cat?.id, date: ds(new Date(created)), note: String(row.nota || '').slice(0, 60), createdAt: created, via: 'atajo' };
 }
@@ -613,6 +629,12 @@ async function syncInbox(manual) {
       done.push(row.id);
     }
     if (done.length) await fetch(inboxRpc('bandeja_borrar'), { method: 'POST', headers: inboxHeaders(), body: JSON.stringify({ token: IB().token, ids: done }) });
+    // Sube las listas de categorías y cuentas para que el atajo las muestre
+    const L = shortcutLists(), hash = JSON.stringify(L);
+    if (IB().listsHash !== hash) {
+      const lr = await fetch(inboxRpc('bandeja_guardar_listas'), { method: 'POST', headers: inboxHeaders(), body: JSON.stringify({ token: IB().token, ...L }) });
+      if (lr.ok) S.settings.inbox = { ...IB(), listsHash: hash };
+    }
     S.settings.inbox = { ...IB(), ok: true, last: Date.now() }; await saveSettings();
     if (added) {
       if (!$('#sheet-root.open')) render();
@@ -635,9 +657,15 @@ async function saveInbox() {
   await saveSettings();
   await syncInbox(true);
 }
+async function connectWithCode() {
+  const c = parseConnCode($('#cc-code')?.value);
+  if (!c) return toast('Ese código no es válido. Cópialo completo, empieza por CC1:');
+  S.settings.inbox = { ...c, ok: false }; await saveSettings();
+  await syncInbox(true);
+}
 async function sendTestToInbox() {
   try {
-    const r = await fetch(inboxRpc('bandeja_agregar'), { method: 'POST', headers: inboxHeaders(), body: JSON.stringify({ token: IB().token, monto: 1000, tipo: 'gasto', categoria: 'Gastos hormiga', cuenta: 'Efectivo', nota: 'Prueba del atajo' }) });
+    const r = await fetch(atajoUrl(), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ m: '1000', c: 'Gastos hormiga', n: 'Prueba del atajo (puedes borrarla)' }) });
     if (!r.ok) throw new Error(r.status);
     await syncInbox(true);
   } catch { toast('No se pudo enviar la prueba. Revisa la conexión'); }
@@ -860,65 +888,57 @@ ${gs.length ? gs.map(goalCard).join('') : `<div class="card">${empty('Crea tu pr
   shortcuts() {
     const on = inboxOn(), b = IB(), base = `webapp://${location.host}${location.pathname}`;
     const copyRow = (title, sub, value, emoji, color) => `<div class="sc"><span class="ci sm" style="--c:${color}">${emoji}</span><span class="sc-main">${title}${sub ? `<code>${esc(sub)}</code>` : ''}</span><button class="btn soft" data-act="copyLink" data-v="${esc(value)}">${ic('copy')} Copiar</button></div>`;
-    const expNames = sortedCats('expense').map(c => c.name).join('\n');
-    const incNames = sortedCats('income').map(c => c.name).join('\n');
-    const accNames = activeAccounts().filter(a => curOf(a) === 'COP').map(a => a.name).join('\n');
     const last = b.last ? (() => { const m = Math.round((Date.now() - b.last) / 60000); return m < 1 ? 'revisada hace un momento' : m < 60 ? `revisada hace ${m} min` : `revisada ${dayLabel(ds(new Date(b.last))).toLowerCase()}`; })() : '';
+    const accOpts = activeAccounts().filter(a => curOf(a) === 'COP').map(a => `<option value="${a.id}" ${S.settings.inboxAcc === a.id ? 'selected' : ''}>${esc(a.name)}</option>`).join('');
     return `${subHeader('Siri y botón de acción')}
 <div class="card">
-  <div class="card-head"><h3>Registrar sin abrir la app</h3><span class="pill ${on && b.ok ? '' : 'off'}">${on && b.ok ? 'Conectado' : on ? 'Sin probar' : 'Sin configurar'}</span></div>
-  <p class="muted small" style="margin:8px 0 0">Presionas el botón de acción, aparece una ventanita encima de lo que estés usando, escribes el monto y listo. El gasto llega aquí la próxima vez que abras la app.${last ? ` Bandeja ${last}.` : ''}</p>
+  <div class="card-head"><h3>Registrar sin abrir la app</h3><span class="pill ${on && b.ok ? '' : 'off'}">${on && b.ok ? 'Conectado' : on ? 'Sin probar' : 'Sin conectar'}</span></div>
+  <p class="muted small" style="margin:8px 0 0">Presionas el botón de acción, eliges la categoría y escribes el monto en una ventanita encima de lo que estés usando. El gasto llega aquí la próxima vez que abras la app.${last ? ` Bandeja ${last}.` : ''}</p>
   ${on ? `<div class="fl-row" style="margin-top:12px"><button class="btn ghost" style="flex:1;height:44px;font-size:14px" data-act="syncNow">Revisar ahora</button><button class="btn ghost" style="flex:1;height:44px;font-size:14px" data-act="sendTest">Enviar prueba</button></div>` : ''}
 </div>
-
-<div class="group-label">Paso 1 · Crea la bandeja en Supabase</div>
-<div class="card"><ol class="steps">
-  <li>Entra a <b>supabase.com</b> (mejor desde el PC) y crea un proyecto gratis. También sirve uno que ya tengas.</li>
-  <li>Abre <b>SQL Editor</b>, pega este código y toca <b>Run</b>. Crea una tabla privada y 3 funciones.</li>
-</ol><button class="btn soft block" data-act="copySql">${ic('copy')} Copiar código SQL</button>
-<ol class="steps" start="3" style="counter-reset:s 2"><li>Ve a <b>Project Settings → API Keys</b> (o <b>Data API</b>) y copia la <b>Project URL</b> y la clave <b>publishable</b> (en proyectos antiguos se llama <b>anon</b>).</li></ol></div>
-
-<div class="group-label">Paso 2 · Conecta esta app</div>
+${on ? '' : `<div class="group-label">Paso 1 · Conecta la app</div>
 <div class="card">
-  <label class="fl" style="margin-top:0">Project URL<input class="in" id="sb-url" placeholder="https://xxxx.supabase.co" value="${esc(b.url || '')}" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
-  <label class="fl">Clave publishable o anon<input class="in" id="sb-key" placeholder="sb_publishable_… o eyJ…" value="${esc(b.key || '')}" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
-  <button class="btn primary block" style="margin-top:14px" data-act="saveInbox">Guardar y probar conexión</button>
-</div>
+  <label class="fl" style="margin-top:0">Código de conexión<input class="in" id="cc-code" placeholder="CC1:…" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+  <button class="btn primary block" style="margin-top:14px" data-act="connectCode">Conectar</button>
+  <p class="hint">Pega el código que te dieron (empieza por <b>CC1:</b>).</p>
+</div>`}
+${on ? `<div class="group-label">Cuenta para los gastos del atajo</div>
+<div class="card flush"><label class="row"><span class="row-ic">${ic('wallet')}</span><span class="row-main">Pagar con<span class="row-sub">El atajo no te pregunta la cuenta</span></span><select class="row-select" data-set="inboxAcc"><option value="">La última que usaste</option>${accOpts}</select></label></div>
 
-${on ? `<div class="group-label">Paso 3 · Crea el atajo “Registrar gasto”</div>
+<div class="group-label">Crea el atajo “Registrar gasto”</div>
 <div class="card"><ol class="steps">
-  <li>En la app <b>Atajos</b> toca <b>+</b> y nómbralo <b>Registrar gasto</b>.</li>
-  <li>Agrega <b>Pedir entrada</b>: tipo <b>Número</b>, pregunta “¿Cuánto gastaste?”.</li>
-  <li>Agrega <b>Texto</b> y pega la <b>lista de categorías</b>. Debajo: <b>Dividir texto</b> (por <b>Nuevas líneas</b>) y <b>Elegir de la lista</b> con el mensaje “¿En qué?”.</li>
-  <li>Repite con la <b>lista de cuentas</b>: Texto → Dividir texto → Elegir de la lista (“¿Con qué pagaste?”).</li>
-  <li>Agrega <b>Obtener contenido de URL</b> y pega la <b>dirección</b>. Toca la flechita: Método <b>POST</b>.<br>En <b>Encabezados</b> agrega <b>apikey</b>${b.key.startsWith('eyJ') ? ' y <b>Authorization</b>' : ''} con los valores de abajo.<br>En <b>Cuerpo de la solicitud</b> elige <b>JSON</b> y agrega:<br>· <b>token</b> (Texto): tu token<br>· <b>monto</b> (Número): <i>Entrada proporcionada</i><br>· <b>tipo</b> (Texto): gasto<br>· <b>categoria</b> (Texto): <i>Elemento elegido</i> de las categorías<br>· <b>cuenta</b> (Texto): <i>Elemento elegido</i> de las cuentas</li>
-  <li>Al final agrega <b>Mostrar notificación</b>: “Gasto registrado ✅”.</li>
+  <li>En la app <b>Atajos</b> toca <b>+</b>. Arriba ponle de nombre <b>Registrar gasto</b>.</li>
+  <li>Agrega <b>Obtener contenido de URL</b> y pega el <b>enlace de categorías</b>.</li>
+  <li>Agrega <b>Dividir texto</b> y elige <b>Nuevas líneas</b>.</li>
+  <li>Agrega <b>Elegir de la lista</b>. Toca <i>Mostrar más</i> y pon el mensaje “¿En qué?”.</li>
+  <li>Agrega <b>Pedir entrada</b>, tipo <b>Número</b>, mensaje “¿Cuánto?”.</li>
+  <li>Agrega otra vez <b>Obtener contenido de URL</b> y pega el <b>enlace para registrar</b>. Toca la flechita: <b>Método</b> POST, <b>Cuerpo</b> Formulario. Agrega 2 campos de texto:<br>· <b>m</b> → elige la variable <i>Entrada proporcionada</i><br>· <b>c</b> → elige la variable <i>Elemento elegido</i></li>
+  <li>Agrega <b>Mostrar notificación</b> y deja <i>Contenidos de URL</i>. Así verás “✅ Gasto de $ …”.</li>
 </ol></div>
 <div class="card flush">
-  ${copyRow('Dirección', inboxRpc('bandeja_agregar'), inboxRpc('bandeja_agregar'), '🔗', '#1f8a5b')}
-  ${copyRow('apikey', b.key.slice(0, 18) + '…', b.key, '🔑', '#b8892b')}
-  ${b.key.startsWith('eyJ') ? copyRow('Authorization', 'Bearer ' + b.key.slice(0, 12) + '…', 'Bearer ' + b.key, '🔑', '#b8892b') : ''}
-  ${copyRow('Tu token', b.token, b.token, '🔒', '#7468E0')}
-  ${copyRow('Lista de categorías', expNames.split('\n').slice(0, 3).join(', ') + '…', expNames, '🏷️', '#E05252')}
-  ${copyRow('Lista de cuentas', accNames.replace(/\n/g, ', '), accNames, '💳', '#3B9AE1')}
+  ${copyRow('Enlace de categorías', 'Paso 2', atajoUrl('&lista=gastos'), '🏷️', '#E05252')}
+  ${copyRow('Enlace para registrar', 'Paso 6', atajoUrl(), '⚡', '#1f8a5b')}
 </div>
-<p class="hint">Tu token funciona como una contraseña: con él nadie más puede ver tus movimientos de la bandeja. No lo compartas.</p>
 
-<div class="group-label">Paso 4 · Úsalo</div>
+<div class="group-label">Úsalo</div>
 <div class="card"><ol class="steps">
-  <li><b>Botón de acción:</b> Ajustes del iPhone → Botón de acción → <b>Atajo</b> → elige “Registrar gasto”.</li>
-  <li><b>Siri:</b> di “Oye Siri, registrar gasto”.</li>
-  <li><b>Ingresos:</b> duplica el atajo, cámbiale el nombre, pon <b>tipo</b> = ingreso y usa la lista de ingresos.</li>
+  <li><b>Botón de acción:</b> Ajustes del iPhone → Botón de acción → <b>Atajo</b> → “Registrar gasto”.</li>
+  <li><b>Siri:</b> “Oye Siri, registrar gasto”.</li>
+  <li><b>Ingresos (opcional):</b> duplica el atajo y cambia los dos enlaces por estos:</li>
 </ol></div>
-<div class="card flush">${copyRow('Lista de ingresos', incNames.replace(/\n/g, ', '), incNames, '💼', '#18905a')}</div>` : ''}
+<div class="card flush">
+  ${copyRow('Categorías de ingreso', '', atajoUrl('&lista=ingresos'), '💼', '#18905a')}
+  ${copyRow('Registrar ingreso', '', atajoUrl('&tipo=ingreso'), '⚡', '#18905a')}
+</div>
+<p class="hint">Las categorías del atajo se actualizan solas cuando abres la app. Tus enlaces llevan tu token privado: no los compartas.</p>
+<button class="btn ghost danger block" style="margin-top:12px" data-act="disconnectInbox">Desconectar bandeja</button>` : ''}
 
 <div class="group-label">Otra opción: abrir la app en el registro</div>
 <div class="card flush">
   ${copyRow('Elegir qué registrar', `${base}?nuevo=menu`, `${base}?nuevo=menu`, '⚡', '#1f8a5b')}
-  ${copyRow('Registrar gasto', `${base}?nuevo=gasto`, `${base}?nuevo=gasto`, '🧾', '#E05252')}
   <button class="row" data-act="toggleSet" data-k="openOnAdd"><span class="row-ic">${ic('plus')}</span><span class="row-main">Abrir siempre en “Registrar”<span class="row-sub">Cada vez que abras la app irás directo al teclado</span></span><span class="switch ${S.settings.openOnAdd ? 'on' : ''}"></span></button>
 </div>
-<p class="hint">Estos enlaces van en la acción <b>Abrir URL</b> de Atajos y no necesitan internet, pero sí abren la app.</p>`;
+<p class="hint">Este enlace va en la acción <b>Abrir URL</b> de Atajos. No necesita internet, pero sí abre la app.</p>`;
   },
 
   moves() {
@@ -1525,6 +1545,8 @@ const A = {
   toggleLegend() { UI.allCats = !UI.allCats; render(); },
   quick(el) { openTx({ type: el.dataset.v }); },
   moreCats() { D.allCats = true; renderTxSheet(); },
+  connectCode() { connectWithCode(); },
+  disconnectInbox(el) { if (!armed(el)) return; S.settings.inbox = null; saveSettings(); render(); toast('Bandeja desconectada'); },
   saveInbox, syncNow() { syncInbox(true); }, sendTest() { sendTestToInbox(); },
   async copySql() { toast(await copyText(INBOX_SQL) ? 'Código copiado ✅ Pégalo en el SQL Editor de Supabase' : 'No se pudo copiar'); },
   async copyLink(el) { toast(await copyText(el.dataset.v) ? 'Copiado ✅ Pégalo en la app Atajos' : 'Mantén presionado el enlace para copiarlo'); },
@@ -1697,6 +1719,7 @@ document.addEventListener('change', e => {
     if (k === 'payFirstPct') v = Number(v);
     if (k === 'usdRate') { v = parseMoney(v); S.settings.usdRateSrc = v ? 'manual' : null; S.settings.usdRateDate = v ? today() : null; }
     if (k === 'payday') v = v ? Number(v) : null;
+    if (k === 'inboxAcc') v = v || null;
     if (k === 'name') v = v.trim();
     S.settings[k] = v; saveSettings(); toast('Guardado');
   }
