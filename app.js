@@ -584,9 +584,9 @@ function parseConnCode(code) {
   return null;
 }
 const shortcutLists = () => ({
-  gastos: sortedCats('expense').map(c => c.name).join('\n'),
-  ingresos: sortedCats('income').map(c => c.name).join('\n'),
-  cuentas: activeAccounts().filter(a => curOf(a) === 'COP').map(a => a.name).join('\n'),
+  gastos: sortedCats('expense').map(c => `${c.icon} ${c.name}`).join('\n'),
+  ingresos: sortedCats('income').map(c => `${c.icon} ${c.name}`).join('\n'),
+  cuentas: activeAccounts().filter(a => curOf(a) === 'COP').map(a => `${a.icon} ${a.name}`).join('\n'),
 });
 function inboxHeaders() {
   const h = { apikey: IB().key, 'Content-Type': 'application/json' };
@@ -597,7 +597,7 @@ function newToken() {
   const a = new Uint8Array(18); crypto.getRandomValues(a);
   return 'cc_' + [...a].map(x => (x % 36).toString(36)).join('');
 }
-const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim();
+const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/^[^\p{L}\p{N}]+/u, '').replace(/\s+/g, ' ').trim();
 function findByName(list, name) {
   const n = norm(name); if (!n) return null;
   return list.find(x => norm(x.name) === n) || list.find(x => norm(x.name).startsWith(n) || n.startsWith(norm(x.name)));
@@ -910,8 +910,8 @@ ${on ? `<div class="group-label">Cuenta para los gastos del atajo</div>
   <li>En la app <b>Atajos</b> toca <b>+</b>. Arriba ponle de nombre <b>Registrar gasto</b>.</li>
   <li>Agrega <b>Obtener contenido de la URL</b> y pega el <b>enlace de categorías</b>.</li>
   <li>Agrega <b>Dividir texto</b> y elige <b>Nuevas líneas</b>.</li>
-  <li>Agrega <b>Elegir de la lista</b>. Toca <i>Mostrar más</i> y pon el mensaje “¿En qué?”.</li>
-  <li>Agrega <b>Solicitar entrada</b>, tipo <b>Número</b>, pregunta “¿Cuánto?”.</li>
+  <li>Agrega <b>Elegir de la lista</b>. Toca <i>Mostrar más</i> y pon el mensaje “🧾 ¿En qué gastaste?”.</li>
+  <li>Agrega <b>Solicitar entrada</b>, tipo <b>Número</b>, pregunta “💸 ¿Cuánto?”.</li>
   <li>Agrega otra vez <b>Obtener contenido de la URL</b> y pega el <b>enlace para registrar</b>. Toca la flechita: <b>Método</b> POST, <b>Cuerpo</b> Formulario. Agrega 2 campos de texto:<br>· <b>m</b> → elige la variable <i>Entrada proporcionada</i><br>· <b>c</b> → elige la variable <i>Elemento elegido</i></li>
   <li>Agrega <b>Mostrar notificación</b> y deja <i>Contenido de la URL</i>. Así verás “✅ Gasto de $ …”.</li>
 </ol></div>
