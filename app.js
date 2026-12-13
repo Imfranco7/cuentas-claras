@@ -94,7 +94,7 @@ Object.assign(I, {
   minus: '<path d="M5 12h14"/>',
 });
 const ic = (n, c = '') => `<svg class="i ${c}" viewBox="0 0 24 24" aria-hidden="true">${I[n] || ''}</svg>`;
-const LOGO = `<svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#23895c"/><stop offset="1" stop-color="#0f4d35"/></linearGradient></defs><rect width="64" height="64" rx="18" fill="url(#lg)"/><circle cx="32" cy="32" r="16" fill="none" stroke="rgba(255,255,255,.22)" stroke-width="7"/><path d="M32 16a16 16 0 1 1-15.2 21" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round"/><circle cx="32" cy="32" r="4.5" fill="#e8c46e"/></svg>`;
+const LOGO = `<img src="icons/icon-512.png" alt="" style="width:100%;height:100%;border-radius:18px;display:block">`;
 // Colores del tema oscuro anterior → paleta clara (migración v3)
 const OLD_COLORS = { '#a3f04a': '#2E9E6A', '#6ee592': '#3DB88A', '#3fd0c9': '#1FA2A6', '#4ec9ff': '#3B9AE1', '#6aa8ff': '#4F7FE0', '#9b8cff': '#7468E0', '#c48bff': '#9B5FD6', '#ff7eb6': '#E0619A', '#ff6b6b': '#E05252', '#ff8a3d': '#EE8136', '#ffb547': '#E5A12E', '#f5c84b': '#C9A227', '#8b9687': '#8A9488' };
 
