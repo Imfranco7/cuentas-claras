@@ -908,12 +908,12 @@ ${on ? `<div class="group-label">Cuenta para los gastos del atajo</div>
 <div class="group-label">Crea el atajo “Registrar gasto”</div>
 <div class="card"><ol class="steps">
   <li>En la app <b>Atajos</b> toca <b>+</b>. Arriba ponle de nombre <b>Registrar gasto</b>.</li>
-  <li>Agrega <b>Obtener contenido de URL</b> y pega el <b>enlace de categorías</b>.</li>
+  <li>Agrega <b>Obtener contenido de la URL</b> y pega el <b>enlace de categorías</b>.</li>
   <li>Agrega <b>Dividir texto</b> y elige <b>Nuevas líneas</b>.</li>
   <li>Agrega <b>Elegir de la lista</b>. Toca <i>Mostrar más</i> y pon el mensaje “¿En qué?”.</li>
-  <li>Agrega <b>Pedir entrada</b>, tipo <b>Número</b>, mensaje “¿Cuánto?”.</li>
-  <li>Agrega otra vez <b>Obtener contenido de URL</b> y pega el <b>enlace para registrar</b>. Toca la flechita: <b>Método</b> POST, <b>Cuerpo</b> Formulario. Agrega 2 campos de texto:<br>· <b>m</b> → elige la variable <i>Entrada proporcionada</i><br>· <b>c</b> → elige la variable <i>Elemento elegido</i></li>
-  <li>Agrega <b>Mostrar notificación</b> y deja <i>Contenidos de URL</i>. Así verás “✅ Gasto de $ …”.</li>
+  <li>Agrega <b>Solicitar entrada</b>, tipo <b>Número</b>, pregunta “¿Cuánto?”.</li>
+  <li>Agrega otra vez <b>Obtener contenido de la URL</b> y pega el <b>enlace para registrar</b>. Toca la flechita: <b>Método</b> POST, <b>Cuerpo</b> Formulario. Agrega 2 campos de texto:<br>· <b>m</b> → elige la variable <i>Entrada proporcionada</i><br>· <b>c</b> → elige la variable <i>Elemento elegido</i></li>
+  <li>Agrega <b>Mostrar notificación</b> y deja <i>Contenido de la URL</i>. Así verás “✅ Gasto de $ …”.</li>
 </ol></div>
 <div class="card flush">
   ${copyRow('Enlace de categorías', 'Paso 2', atajoUrl('&lista=gastos'), '🏷️', '#E05252')}
