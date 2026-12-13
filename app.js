@@ -923,11 +923,18 @@ function trendChart(mk) {
 /* ================= HOJAS (formularios) ================= */
 function openSheet(html) {
   const root = $('#sheet-root');
-  root.innerHTML = `<div class="backdrop" data-act="closeSheet"></div><div class="sheet" role="dialog" aria-modal="true"><div class="grab"></div>${html}</div>`;
+  const full = html.includes('class="tx-sheet"') ? ' full' : '';
+  root.innerHTML = `<div class="backdrop" data-act="closeSheet"></div><div class="sheet${full}" role="dialog" aria-modal="true"><div class="grab"></div>${html}</div>`;
   document.body.classList.add('sheet-open');
   requestAnimationFrame(() => requestAnimationFrame(() => root.classList.add('open')));
 }
-function setSheet(html) { const s = $('#sheet-root .sheet'); if (s) s.innerHTML = `<div class="grab"></div>${html}`; }
+function setSheet(html) {
+  const s = $('#sheet-root .sheet'); if (!s) return;
+  const mid = $('.tx-mid', s), keep = mid ? mid.scrollTop : 0;
+  s.classList.toggle('full', html.includes('class="tx-sheet"'));
+  s.innerHTML = `<div class="grab"></div>${html}`;
+  const m2 = $('.tx-mid', s); if (m2) m2.scrollTop = keep;
+}
 function closeSheet() {
   const root = $('#sheet-root');
   root.classList.remove('open'); document.body.classList.remove('sheet-open');
@@ -1002,9 +1009,10 @@ function txSheetHtml() {
   if (D.type === 'exchange') return exchangeHtml();
   const isT = D.type === 'transfer', kind = D.type === 'income' ? 'income' : 'expense';
   const custom = D.date !== today() && D.date !== yesterday();
-  return `${txTypeSeg()}
+  return `<div class="tx-sheet"><div class="tx-top">${txTypeSeg()}
 <div class="amount num ${D.type} ${D.amount ? '' : 'empty-amt'}" id="amt">${dispAmount()}</div>
-<input class="note-in" id="txNote" placeholder="${isT ? 'Nota (opcional)' : 'Agregar nota: ej. tinto, Uber, almuerzo'}" value="${esc(D.note)}" maxlength="60" autocomplete="off">
+<input class="note-in" id="txNote" placeholder="${isT ? 'Nota (opcional)' : 'Agregar nota: ej. tinto, Uber, almuerzo'}" value="${esc(D.note)}" maxlength="60" autocomplete="off" enterkeyhint="done">
+</div><div class="tx-mid">
 ${isT ? `<div class="field-label">Desde</div>${accChips('from', D.accountId)}<div class="field-label">Hacia</div>${accChips('to', D.toAccountId)}`
       : `<div class="field-label">Categoría</div>${catGrid(kind)}
 <div class="field-label">${D.type === 'income' ? 'Entra a' : 'Pagado con'}</div>${accChips('from', D.accountId, D.type === 'income')}`}
@@ -1014,9 +1022,9 @@ ${isT ? `<div class="field-label">Desde</div>${accChips('from', D.accountId)}<di
   <label class="chip date-chip ${custom ? 'on' : ''}">${ic('cal')}<span id="dateLbl">${custom ? shortDate(D.date) : 'Otra fecha'}</span><input type="date" id="txDate" value="${D.date}" max="${today()}"></label>
   ${!D.id && !isT ? `<button class="chip ${D.repeat ? 'on' : ''}" data-act="toggleRepeat">${ic('repeat')} Cada mes</button>` : ''}
 </div>
-<div class="keypad">${['1', '2', '3', '4', '5', '6', '7', '8', '9', isUsd(D.accountId) ? ',' : '000', '0', 'del'].map(k => `<button data-act="key" data-k="${k}" aria-label="${k === 'del' ? 'Borrar' : k}">${k === 'del' ? ic('del') : k}</button>`).join('')}</div>
-<button class="btn primary block" data-act="saveTx">${D.id ? 'Guardar cambios' : 'Guardar ' + { expense: 'gasto', income: 'ingreso', transfer: 'transferencia' }[D.type]}</button>
-${D.id ? `<button class="btn ghost danger block" data-act="deleteTx">${ic('trash')} Eliminar</button>` : ''}`;
+${D.id ? `<button class="btn ghost danger block" style="margin-top:14px" data-act="deleteTx">${ic('trash')} Eliminar movimiento</button>` : ''}
+</div><div class="tx-bottom"><div class="keypad">${['1', '2', '3', '4', '5', '6', '7', '8', '9', isUsd(D.accountId) ? ',' : '000', '0', 'del'].map(k => `<button data-act="key" data-k="${k}" aria-label="${k === 'del' ? 'Borrar' : k}">${k === 'del' ? ic('del') : k}</button>`).join('')}</div>
+<button class="btn primary block" data-act="saveTx">${D.id ? 'Guardar cambios' : 'Guardar ' + { expense: 'gasto', income: 'ingreso', transfer: 'transferencia' }[D.type]}</button></div></div>`;
 }
 const catTile = c => `<button class="cat-tile ${D.categoryId === c.id ? 'on' : ''}" data-act="pick" data-id="${c.id}"><span class="ci sm" style="--c:${c.color}">${c.icon}</span><span>${esc(c.name)}</span></button>`;
 // Muestra las 7 categorías más usadas y un botón "Ver todas"

@@ -390,3 +390,26 @@ select.in{-webkit-appearance:none;appearance:none}
 
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 .pill.off{background:var(--surface-2);color:var(--muted)}
+
+/* ---------- registro a pantalla completa (se ajusta al alto del celular) ---------- */
+button{touch-action:manipulation}
+.backdrop{touch-action:none}
+.sheet{max-height:calc(100dvh - env(safe-area-inset-top,0px) - 8px);-webkit-overflow-scrolling:touch}
+.sheet.full{height:calc(100dvh - env(safe-area-inset-top,0px) - 8px);max-height:none;overflow:hidden;display:flex;flex-direction:column;
+  padding-bottom:calc(env(safe-area-inset-bottom,0px) + 10px)}
+.sheet.full .grab{flex:none;margin-bottom:10px}
+.tx-sheet{flex:1;min-height:0;display:flex;flex-direction:column}
+.tx-top{flex:none}
+.tx-mid{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;
+  margin:4px -16px 0;padding:0 16px 12px;
+  -webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 10px,#000 calc(100% - 14px),transparent 100%);
+          mask-image:linear-gradient(to bottom,transparent 0,#000 10px,#000 calc(100% - 14px),transparent 100%)}
+.tx-bottom{flex:none;padding-top:8px;border-top:1px solid var(--border);margin:0 -16px;padding-left:16px;padding-right:16px;background:var(--surface)}
+.tx-sheet .amount{font-size:clamp(32px,5.4dvh,44px);margin-top:clamp(4px,1.2dvh,14px)}
+.tx-sheet .note-in{padding:4px 6px}
+.tx-sheet .field-label{margin:clamp(8px,1.6dvh,14px) 2px 6px}
+.tx-mid .row-chips{margin-top:14px}
+.tx-sheet .keypad{gap:6px;margin:0 0 8px}
+.tx-sheet .keypad button{height:clamp(40px,5.8dvh,52px);font-size:clamp(20px,2.8dvh,24px)}
+.tx-sheet .tx-bottom .btn.primary{height:clamp(44px,6dvh,50px)}
+@media (max-height:700px){.tx-sheet .cat-tile{padding:5px 2px}.tx-sheet .cat-tile .ci.sm{width:30px;height:30px;font-size:15px}}
